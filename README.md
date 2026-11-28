@@ -15,3 +15,4 @@ Feito para estudar desenvolvimento de jogos na web!
   /   /                 \ \
  /___/                   \_\
 ```
+Integrantes: Gabriel Faria, Ed Carlos e Leticia Simonazzi
