@@ -397,6 +397,9 @@ function atualizar() {
 
     if (gameOver) return;
 
+    //Quanto mais pontos, mais rápido (no máximo 2x mais rápido)
+    const acelerar = Math.min(1 + pontos / 1000, 2);
+
     //Soma +1 ponto a cada 6 frames de corrida
     contadorPontos++;
     if (contadorPontos >= 6) {
@@ -405,7 +408,7 @@ function atualizar() {
         atualizarRecorde();
     }
 
-    fundo.x -= fundo.velocidade;
+    fundo.x -= fundo.velocidade * acelerar;
 
     if (fundo.x <= -fundo.largura) {
         fundo.x = 0;
@@ -463,7 +466,7 @@ function atualizar() {
     //Movendo cada carro e verificando colisão e pontuação ao passar
     for (let i = carros.length - 1; i >= 0; i--) {
         const carro = carros[i];
-        carro.x -= carro.velocidade;
+        carro.x -= carro.velocidade * acelerar;
 
         if (!carro.pontuou && carro.x + carro.largura < caramelo.x) {
             carro.pontuou = true;
@@ -485,7 +488,7 @@ function atualizar() {
     //Movendo cada moto e verificando colisão e pontuação ao passar
     for (let i = motos.length - 1; i >= 0; i--) {
         const moto = motos[i];
-        moto.x -= moto.velocidade;
+        moto.x -= moto.velocidade * acelerar;
 
         if (!moto.pontuou && moto.x + moto.largura < caramelo.x) {
             moto.pontuou = true;
@@ -507,7 +510,7 @@ function atualizar() {
     //Movendo cada chinela e verificando colisão e pontuação ao passar
     for (let i = chinelas.length - 1; i >= 0; i--) {
         const chinela = chinelas[i];
-        chinela.x -= chinela.velocidade;
+        chinela.x -= chinela.velocidade * acelerar;
 
         if (!chinela.pontuou && chinela.x + chinela.largura < caramelo.x) {
             chinela.pontuou = true;
