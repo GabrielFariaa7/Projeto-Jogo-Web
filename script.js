@@ -20,6 +20,9 @@ chinelaImg.src = 'chinela_sprite.png';
 const telaMorteImg = new Image();
 telaMorteImg.src = 'telaDeMorte.png';
 
+const logoImg = new Image();
+logoImg.src = 'logo.png';
+
 //Configurando o fundo de acordo com a proporção da imagem
 const fundo = {
     x: 0,
@@ -61,7 +64,7 @@ const motoSprite = {
     velocidadeAnimacao: 5
 };
 
-//Configurando os quadros da animação da chinela (8 quadros na horizontal)[cite: 3]
+//Configurando os quadros da animação da chinela 
 const chinelaSprite = {
     totalQuadros: 8,
     quadroAtual: 0,
@@ -83,14 +86,22 @@ const caramelo = {
     noChao: true
 };
 
-//Estado de game over e área do botão REINICIAR na tela de morte[cite: 2]
+//Tela atual: 'inicio', 'comoJogar' ou 'jogando'
+let telaAtual = 'inicio';
+
+//Estado de game over
 let gameOver = false;
-const botaoReiniciar = {
-    xInicio: 0.38,
-    xFim: 0.62,
-    yInicio: 0.81,
-    yFim: 0.97
-};
+
+//Botões da tela de início e da tela de como jogar
+const botaoJogar = { x: 300, y: 145, largura: 200, altura: 46, texto: 'JOGAR' };
+const botaoComoJogar = { x: 300, y: 205, largura: 200, altura: 40, texto: 'COMO JOGAR' };
+const botaoVoltar = { x: 330, y: 246, largura: 140, altura: 38, texto: 'VOLTAR' };
+
+//Área onde o botão REINICIAR aparece na imagem da tela de morte
+const botaoReiniciar = { x: 311, y: 244, largura: 177, altura: 49 };
+
+//Guarda qual botão foi clicado para fazer a animação de apertar
+let botaoApertado = null;
 
 //Pontuação e recorde
 let pontos = 0;
@@ -269,29 +280,62 @@ function pular() {
     }
 }
 
-//Função que verifica se o clique/toque caiu no botão REINICIAR da tela de morte[cite: 2]
-function verificarCliqueTelaMorte(evento) {
-    if (!gameOver) return;
+//Função que começa a partida saindo da tela de início
+function iniciarJogo() {
+    reiniciarJogo();
+    telaAtual = 'jogando';
+}
 
+//Função que verifica se o clique foi dentro de um botão
+function clicouNoBotao(x, y, botao) {
+    return x >= botao.x && x <= botao.x + botao.largura && y >= botao.y && y <= botao.y + botao.altura;
+}
+
+//Função que deixa o botão afundado um pouquinho antes de fazer a ação
+function apertarBotao(botao, acao) {
+    botaoApertado = botao;
+    setTimeout(() => {
+        botaoApertado = null;
+        acao();
+    }, 150);
+}
+
+//Função que trata o clique/toque de acordo com a tela atual
+function aoClicar(evento) {
     const rect = canvas.getBoundingClientRect();
     const clienteX = evento.touches ? evento.touches[0].clientX : evento.clientX;
     const clienteY = evento.touches ? evento.touches[0].clientY : evento.clientY;
+    const x = ((clienteX - rect.left) / rect.width) * canvas.width;
+    const y = ((clienteY - rect.top) / rect.height) * canvas.height;
 
-    const xCanvas = ((clienteX - rect.left) / rect.width) * canvas.width;
-    const yCanvas = ((clienteY - rect.top) / rect.height) * canvas.height;
-
-    const dentroX = xCanvas >= canvas.width * botaoReiniciar.xInicio && xCanvas <= canvas.width * botaoReiniciar.xFim;
-    const dentroY = yCanvas >= canvas.height * botaoReiniciar.yInicio && yCanvas <= canvas.height * botaoReiniciar.yFim;
-
-    if (dentroX && dentroY) {
-        reiniciarJogo();
+    if (telaAtual === 'inicio') {
+        if (clicouNoBotao(x, y, botaoJogar)) apertarBotao(botaoJogar, iniciarJogo);
+        if (clicouNoBotao(x, y, botaoComoJogar)) apertarBotao(botaoComoJogar, () => telaAtual = 'comoJogar');
+    } else if (telaAtual === 'comoJogar') {
+        if (clicouNoBotao(x, y, botaoVoltar)) apertarBotao(botaoVoltar, () => telaAtual = 'inicio');
+    } else if (gameOver) {
+        if (clicouNoBotao(x, y, botaoReiniciar)) apertarBotao(botaoReiniciar, reiniciarJogo);
+    } else {
+        pular();
     }
 }
 
-//Configurando os botões para pular e reiniciar na tela de morte[cite: 2]
+//Configurando o teclado: ENTER/ESPAÇO começa e reinicia, ESPAÇO/SETA PRA CIMA pula
 document.addEventListener('keydown', (evento) => {
-    if (gameOver && (evento.code === 'Enter' || evento.code === 'Space')) {
-        reiniciarJogo();
+    const confirmar = evento.code === 'Enter' || evento.code === 'Space';
+
+    if (telaAtual === 'inicio') {
+        if (confirmar) iniciarJogo();
+        return;
+    }
+
+    if (telaAtual === 'comoJogar') {
+        if (confirmar) telaAtual = 'inicio';
+        return;
+    }
+
+    if (gameOver) {
+        if (confirmar) reiniciarJogo();
         return;
     }
 
@@ -300,21 +344,13 @@ document.addEventListener('keydown', (evento) => {
     }
 });
 
+//O preventDefault evita que o celular conte o toque como dois cliques
 canvas.addEventListener('touchstart', (evento) => {
-    if (gameOver) {
-        verificarCliqueTelaMorte(evento);
-    } else {
-        pular();
-    }
+    evento.preventDefault();
+    aoClicar(evento);
 });
 
-canvas.addEventListener('mousedown', (evento) => {
-    if (gameOver) {
-        verificarCliqueTelaMorte(evento);
-    } else {
-        pular();
-    }
-});
+canvas.addEventListener('mousedown', aoClicar);
 
 //Função que desenha os pontos e o recorde no canto superior direito
 function desenharPontuacao() {
@@ -337,8 +373,28 @@ function desenharPontuacao() {
     ctx.restore();
 }
 
+//Função que deixa o fundo andando e o caramelo correndo atrás do menu
+function animarMenu() {
+    fundo.x -= fundo.velocidade / 2;
+
+    if (fundo.x <= -fundo.largura) {
+        fundo.x = 0;
+    }
+
+    sprite.contadorFrames++;
+    if (sprite.contadorFrames >= sprite.velocidadeAnimacao) {
+        sprite.quadroAtual = (sprite.quadroAtual + 1) % sprite.totalQuadros;
+        sprite.contadorFrames = 0;
+    }
+}
+
 //Função que atualiza a física e a movimentação
 function atualizar() {
+    if (telaAtual !== 'jogando') {
+        animarMenu();
+        return;
+    }
+
     if (gameOver) return;
 
     //Soma +1 ponto a cada 6 frames de corrida
@@ -471,6 +527,97 @@ function atualizar() {
     }
 }
 
+//Função que escreve um texto branco com contorno preto (igual a pontuação)
+function escreverTexto(texto, x, y, tamanho) {
+    ctx.font = `bold ${tamanho}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round'; //Sem isso o contorno fica com pontas (o M ficava com "chifres")
+    ctx.strokeStyle = '#000000';
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeText(texto, x, y);
+    ctx.fillText(texto, x, y);
+}
+
+//Função que desenha um botão amarelo parecido com o REINICIAR (afunda quando clica)
+function desenharBotao(botao) {
+    const afundou = botaoApertado === botao ? 4 : 0;
+
+    ctx.fillStyle = '#9a5300';
+    ctx.beginPath();
+    ctx.roundRect(botao.x, botao.y + 4, botao.largura, botao.altura, 10);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffc21a';
+    ctx.strokeStyle = '#3a1d06';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(botao.x, botao.y + afundou, botao.largura, botao.altura, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 22px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#3a1d06';
+    ctx.fillText(botao.texto, botao.x + botao.largura / 2, botao.y + afundou + botao.altura / 2 + 8);
+}
+
+//Função que desenha a tela de início
+function desenharTelaInicio() {
+    ctx.drawImage(logoImg, 250, 6, 300, 124);
+    desenharBotao(botaoJogar);
+    desenharBotao(botaoComoJogar);
+}
+
+//Função que desenha a tela de como jogar mostrando os obstáculos do jogo
+function desenharTelaComoJogar() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    escreverTexto('COMO JOGAR', 400, 40, 28);
+    escreverTexto('ESPAÇO, SETA PRA CIMA ou CLIQUE para pular', 400, 75, 16);
+
+    //Primeiro quadro de cada sprite, com quanto vale pular cada um
+    ctx.drawImage(carroImg, 0, 0, carroSprite.larguraQuadro, carroSprite.alturaQuadro, 180, 110, 98, 70);
+    ctx.drawImage(motoImg, 0, 0, motoSprite.larguraQuadro, motoSprite.alturaQuadro, 358, 98, 85, 82);
+    ctx.drawImage(chinelaImg, 0, 0, chinelaSprite.larguraQuadro, chinelaSprite.alturaQuadro, 530, 120, 58, 56);
+
+    escreverTexto('+10', 229, 205, 20);
+    escreverTexto('+15', 400, 205, 20);
+    escreverTexto('+20', 559, 205, 20);
+    escreverTexto('depois dos 300', 559, 225, 13);
+
+    desenharBotao(botaoVoltar);
+}
+
+//Função que desenha o botão REINICIAR da tela de morte pulsando
+function desenharBotaoReiniciar() {
+    const b = botaoReiniciar;
+    const escalaImagemX = telaMorteImg.naturalWidth / canvas.width;
+    const escalaImagemY = telaMorteImg.naturalHeight / canvas.height;
+
+    //Fica crescendo e diminuindo sozinho; quando clica, para e fica mais escuro
+    let tamanho = 1.03 + Math.sin(Date.now() / 200) * 0.03;
+    if (botaoApertado === b) tamanho = 1;
+
+    const largura = b.largura * tamanho;
+    const altura = b.altura * tamanho;
+    const x = b.x - (largura - b.largura) / 2;
+    const y = b.y - (altura - b.altura) / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x + 2, y + 2, largura - 4, altura - 4, 14);
+    ctx.clip();
+    if (botaoApertado === b) ctx.filter = 'brightness(0.8)';
+    ctx.drawImage(
+        telaMorteImg,
+        b.x * escalaImagemX, b.y * escalaImagemY, b.largura * escalaImagemX, b.altura * escalaImagemY,
+        x, y, largura, altura
+    );
+    ctx.restore();
+}
+
 //Função que desenha tudo na tela
 function desenhar() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -485,6 +632,16 @@ function desenhar() {
         recorteX, 0, sprite.larguraQuadro, sprite.alturaQuadro,
         caramelo.x, caramelo.y, caramelo.largura, caramelo.altura
     );
+
+    if (telaAtual === 'inicio') {
+        desenharTelaInicio();
+        return;
+    }
+
+    if (telaAtual === 'comoJogar') {
+        desenharTelaComoJogar();
+        return;
+    }
 
     const recorteCarroX = carroSprite.quadroAtual * carroSprite.larguraQuadro;
 
@@ -523,6 +680,7 @@ function desenhar() {
 
     if (gameOver) {
         ctx.drawImage(telaMorteImg, 0, 0, canvas.width, canvas.height); //[cite: 2]
+        desenharBotaoReiniciar();
     }
 }
 
@@ -536,7 +694,7 @@ function gameLoop() {
 //Quantidade de imagens carregadas
 let imagensCarregadas = 0;
 
-//Função que inicia o loop principal do jogo logo após carregar as 6 imagens
+//Função que inicia o loop principal do jogo logo após carregar as 7 imagens
 function verificarCarregamento() {
     motoSprite.larguraQuadro = motoImg.naturalWidth / motoSprite.totalQuadros;
     motoSprite.alturaQuadro = motoImg.naturalHeight;
@@ -547,7 +705,7 @@ function verificarCarregamento() {
     imagensCarregadas++;
 
     //SE a quantidade de imagens carregas for igual a quantidade de imagens, começa
-    if (imagensCarregadas === 6) {
+    if (imagensCarregadas === 7) {
         gameLoop();
     }
 }
@@ -558,3 +716,4 @@ carroImg.onload = verificarCarregamento;
 motoImg.onload = verificarCarregamento;
 chinelaImg.onload = verificarCarregamento;
 telaMorteImg.onload = verificarCarregamento;
+logoImg.onload = verificarCarregamento;
