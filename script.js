@@ -23,6 +23,23 @@ telaMorteImg.src = 'telaDeMorte.png';
 const logoImg = new Image();
 logoImg.src = 'logo.png';
 
+const ossoImg = new Image();
+ossoImg.src = 'osso.png';
+
+//Sistema de moedas (ossos) e skins (para adicionar novas skins, basta incluir mais um item na lista)
+let totalOssos = Number(localStorage.getItem('ossosCaramelo')) || 0;
+let ossosNoMapa = [];
+
+const skins = [
+    { id: 'padrao', nome: 'Padrão', preco: 0, src: 'caramelo_andando_sprite.png', comprada: true },
+    { id: 'brasil', nome: 'Brasil', preco: 15, src: 'caramelo_brasil.png', comprada: false },
+    { id: 'einstein', nome: 'Einstein', preco: 30, src: 'caramelo_einsten.png', comprada: false }
+];
+
+let skinsCompradas = JSON.parse(localStorage.getItem('skinsCompradas')) || ['padrao'];
+let skinAtual = localStorage.getItem('skinAtualCaramelo') || 'padrao';
+let indiceSkinLoja = 0;
+
 //Configurando o fundo de acordo com a proporção da imagem
 const fundo = {
     x: 0,
@@ -39,7 +56,9 @@ const sprite = {
     totalQuadros: 8,      
     quadroAtual: 0,       
     larguraQuadro: 400,    
-    alturaQuadro: 245,     
+    alturaQuadro: 245,
+    recorteY: 0,
+    recorteAltura: 245,
     contadorFrames: 0,
     velocidadeAnimacao: 6
 };
@@ -77,25 +96,96 @@ const chinelaSprite = {
 //Criando o objeto do player (caramelo)
 const caramelo = {
     x: 60,
-    y: chaoY - 60,
-    largura: 70,
-    altura: 60,
+    y: chaoY - 52,
+    largura: 82,
+    altura: 52,
     velocidadeY: 0,
     gravidade: 0.8,
     forcaPulo: -15,
     noChao: true
 };
 
-//Tela atual: 'inicio', 'comoJogar' ou 'jogando'
+//Calcula a área útil da sprite (remove espaços transparentes acima/abaixo para não achatar)
+function calcularRecorteSkin(skin) {
+    const img = skin.img;
+    skin.larguraQuadro = img.naturalWidth / sprite.totalQuadros;
+    skin.recorteY = 0;
+    skin.recorteAltura = img.naturalHeight;
+
+    try {
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = img.naturalWidth;
+        tempCanvas.height = img.naturalHeight;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.drawImage(img, 0, 0);
+
+        const dados = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height).data;
+        let minY = tempCanvas.height;
+        let maxY = 0;
+
+        for (let y = 0; y < tempCanvas.height; y++) {
+            for (let x = 0; x < tempCanvas.width; x++) {
+                const alpha = dados[(y * tempCanvas.width + x) * 4 + 3];
+                if (alpha > 10) {
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        if (maxY > minY) {
+            skin.recorteY = Math.max(0, minY - 2);
+            skin.recorteAltura = Math.min(img.naturalHeight - skin.recorteY, (maxY - minY) + 4);
+        }
+    } catch (erro) {
+        //Mantém o recorte padrão caso o navegador bloqueie leitura local
+    }
+
+    if (skin.id === skinAtual) {
+        aplicarRecorteSkinAtiva(skin);
+    }
+}
+
+//Aplica o recorte e a proporção correta da skin equipada no jogador
+function aplicarRecorteSkinAtiva(skin) {
+    if (!skin || !skin.larguraQuadro || !skin.recorteAltura) return;
+
+    sprite.larguraQuadro = skin.larguraQuadro;
+    sprite.alturaQuadro = skin.img.naturalHeight;
+    sprite.recorteY = skin.recorteY;
+    sprite.recorteAltura = skin.recorteAltura;
+
+    caramelo.largura = 82;
+    caramelo.altura = Math.round(caramelo.largura * (skin.recorteAltura / skin.larguraQuadro));
+    if (caramelo.noChao) {
+        caramelo.y = chaoY - caramelo.altura;
+    }
+}
+
+//Pré-carrega as imagens de preview das skins e aplica a skin salva
+skins.forEach((skin) => {
+    skin.img = new Image();
+    skin.img.onload = () => calcularRecorteSkin(skin);
+    skin.img.src = skin.src;
+    if (skinsCompradas.includes(skin.id)) skin.comprada = true;
+    if (skin.id === skinAtual) carameloImg.src = skin.src;
+});
+
+//Tela atual: 'inicio', 'comoJogar', 'loja' ou 'jogando'
 let telaAtual = 'inicio';
 
 //Estado de game over
 let gameOver = false;
 
-//Botões da tela de início e da tela de como jogar
-const botaoJogar = { x: 300, y: 145, largura: 200, altura: 46, texto: 'JOGAR' };
-const botaoComoJogar = { x: 300, y: 205, largura: 200, altura: 40, texto: 'COMO JOGAR' };
+//Botões da tela de início, como jogar e loja
+const botaoJogar = { x: 300, y: 132, largura: 200, altura: 44, texto: 'JOGAR' };
+const botaoComoJogar = { x: 300, y: 188, largura: 200, altura: 40, texto: 'COMO JOGAR' };
+const botaoLoja = { x: 300, y: 240, largura: 200, altura: 40, texto: 'LOJA' };
 const botaoVoltar = { x: 330, y: 246, largura: 140, altura: 38, texto: 'VOLTAR' };
+const botaoComprarEquipar = { x: 300, y: 186, largura: 200, altura: 42, texto: '' };
+const botaoSetaEsq = { x: 245, y: 104, largura: 44, altura: 44, texto: '<' };
+const botaoSetaDir = { x: 511, y: 104, largura: 44, altura: 44, texto: '>' };
+const botaoVoltarLoja = { x: 330, y: 242, largura: 140, altura: 38, texto: 'VOLTAR' };
 
 //Área onde o botão REINICIAR aparece na imagem da tela de morte
 const botaoReiniciar = { x: 311, y: 244, largura: 177, altura: 49 };
@@ -114,6 +204,7 @@ let carros = [];
 let motos = [];
 let chinelas = [];
 let tempoProximoObstaculo = sortearTempoObstaculo();
+let tempoProximoOsso = sortearTempoOsso();
 let ultimoTipoObstaculo = null;
 
 //Distância mínima entre obstáculos para não virem colados ou no mesmo tempo
@@ -147,6 +238,32 @@ function sortearTempoObstaculo() {
     const tempoMinimo = 70;  
     const tempoMaximo = 210; 
     return Math.floor(Math.random() * (tempoMaximo - tempoMinimo + 1)) + tempoMinimo;
+}
+
+//Função que sorteia um tempo para criar o próximo osso na pista
+function sortearTempoOsso() {
+    const tempoMinimo = 65;
+    const tempoMaximo = 135;
+    return Math.floor(Math.random() * (tempoMaximo - tempoMinimo + 1)) + tempoMinimo;
+}
+
+//Função que cria um novo osso coletável fora da tela
+function criarOsso() {
+    const larguraOsso = 54;
+    const alturaOsso = 54;
+    const alturasPossiveis = [
+        chaoY - alturaOsso - 6,
+        chaoY - caramelo.altura - 62
+    ];
+    const alturaEscolhida = alturasPossiveis[Math.floor(Math.random() * alturasPossiveis.length)];
+
+    ossosNoMapa.push({
+        x: canvas.width + 20,
+        y: alturaEscolhida,
+        largura: larguraOsso,
+        altura: alturaOsso,
+        velocidade: 6
+    });
 }
 
 //Função que escolhe aleatoriamente entre carro, moto e chinela (após 300 pts) sem repetir o último
@@ -228,7 +345,7 @@ function atualizarRecorde() {
     }
 }
 
-//Função que reinicia o jogo inteiro quando clica no botão REINICIAR[cite: 2]
+//Função que reinicia o jogo inteiro quando clica no botão REINICIAR
 function reiniciarJogo() {
     gameOver = false;
     atualizarRecorde();
@@ -239,7 +356,9 @@ function reiniciarJogo() {
     carros = [];
     motos = [];
     chinelas = [];
+    ossosNoMapa = [];
     tempoProximoObstaculo = sortearTempoObstaculo();
+    tempoProximoOsso = sortearTempoOsso();
 
     fundo.x = 0;
 
@@ -267,6 +386,18 @@ function verificarColisao(player, obstaculo) {
         player.x + player.largura - margemX > obstaculo.x + margemX &&
         player.y + margemY < obstaculo.y + obstaculo.altura - margemY &&
         player.y + player.altura - margemY > obstaculo.y + margemY
+    );
+}
+
+//Função que verifica se o caramelo pegou um osso
+function verificarColisaoOsso(player, osso) {
+    const margem = 6;
+
+    return (
+        player.x + margem < osso.x + osso.largura - margem &&
+        player.x + player.largura - margem > osso.x + margem &&
+        player.y + margem < osso.y + osso.altura - margem &&
+        player.y + player.altura - margem > osso.y + margem
     );
 }
 
@@ -311,8 +442,51 @@ function aoClicar(evento) {
     if (telaAtual === 'inicio') {
         if (clicouNoBotao(x, y, botaoJogar)) apertarBotao(botaoJogar, iniciarJogo);
         if (clicouNoBotao(x, y, botaoComoJogar)) apertarBotao(botaoComoJogar, () => telaAtual = 'comoJogar');
+        if (clicouNoBotao(x, y, botaoLoja)) apertarBotao(botaoLoja, () => {
+            indiceSkinLoja = Math.max(0, skins.findIndex((s) => s.id === skinAtual));
+            telaAtual = 'loja';
+        });
     } else if (telaAtual === 'comoJogar') {
         if (clicouNoBotao(x, y, botaoVoltar)) apertarBotao(botaoVoltar, () => telaAtual = 'inicio');
+    } else if (telaAtual === 'loja') {
+        if (clicouNoBotao(x, y, botaoVoltarLoja)) apertarBotao(botaoVoltarLoja, () => telaAtual = 'inicio');
+
+        if (clicouNoBotao(x, y, botaoSetaEsq)) {
+            apertarBotao(botaoSetaEsq, () => {
+                indiceSkinLoja = (indiceSkinLoja - 1 + skins.length) % skins.length;
+            });
+        }
+
+        if (clicouNoBotao(x, y, botaoSetaDir)) {
+            apertarBotao(botaoSetaDir, () => {
+                indiceSkinLoja = (indiceSkinLoja + 1) % skins.length;
+            });
+        }
+
+        const skinSelecionada = skins[indiceSkinLoja];
+        if (clicouNoBotao(x, y, botaoComprarEquipar)) {
+            apertarBotao(botaoComprarEquipar, () => {
+                if (!skinSelecionada.comprada) {
+                    if (totalOssos >= skinSelecionada.preco) {
+                        totalOssos -= skinSelecionada.preco;
+                        skinSelecionada.comprada = true;
+                        skinsCompradas.push(skinSelecionada.id);
+                        localStorage.setItem('ossosCaramelo', totalOssos);
+                        localStorage.setItem('skinsCompradas', JSON.stringify(skinsCompradas));
+
+                        skinAtual = skinSelecionada.id;
+                        carameloImg.src = skinSelecionada.src;
+                        aplicarRecorteSkinAtiva(skinSelecionada);
+                        localStorage.setItem('skinAtualCaramelo', skinAtual);
+                    }
+                } else if (skinAtual !== skinSelecionada.id) {
+                    skinAtual = skinSelecionada.id;
+                    carameloImg.src = skinSelecionada.src;
+                    aplicarRecorteSkinAtiva(skinSelecionada);
+                    localStorage.setItem('skinAtualCaramelo', skinAtual);
+                }
+            });
+        }
     } else if (gameOver) {
         if (clicouNoBotao(x, y, botaoReiniciar)) apertarBotao(botaoReiniciar, reiniciarJogo);
     } else {
@@ -329,7 +503,7 @@ document.addEventListener('keydown', (evento) => {
         return;
     }
 
-    if (telaAtual === 'comoJogar') {
+    if (telaAtual === 'comoJogar' || telaAtual === 'loja') {
         if (confirmar) telaAtual = 'inicio';
         return;
     }
@@ -352,7 +526,7 @@ canvas.addEventListener('touchstart', (evento) => {
 
 canvas.addEventListener('mousedown', aoClicar);
 
-//Função que desenha os pontos e o recorde no canto superior direito
+//Função que desenha os pontos, o recorde e os ossos no canto superior direito
 function desenharPontuacao() {
     ctx.save();
     ctx.font = 'bold 20px Arial';
@@ -363,6 +537,7 @@ function desenharPontuacao() {
 
     const textoPontos = `PONTOS: ${pontos}`;
     const textoRecorde = `RECORDE: ${recorde}`;
+    const textoOssos = `OSSOS: ${totalOssos}`;
 
     ctx.strokeText(textoPontos, canvas.width - 20, 32);
     ctx.fillText(textoPontos, canvas.width - 20, 32);
@@ -370,6 +545,10 @@ function desenharPontuacao() {
     ctx.font = 'bold 16px Arial';
     ctx.strokeText(textoRecorde, canvas.width - 20, 56);
     ctx.fillText(textoRecorde, canvas.width - 20, 56);
+
+    ctx.fillStyle = '#ffc21a';
+    ctx.strokeText(textoOssos, canvas.width - 20, 80);
+    ctx.fillText(textoOssos, canvas.width - 20, 80);
     ctx.restore();
 }
 
@@ -463,6 +642,30 @@ function atualizar() {
         }
     }
 
+    //Controlando o tempo para criar os ossos coletáveis
+    tempoProximoOsso--;
+    if (tempoProximoOsso <= 0) {
+        criarOsso();
+        tempoProximoOsso = sortearTempoOsso();
+    }
+
+    //Movendo cada osso e verificando se o caramelo coletou
+    for (let i = ossosNoMapa.length - 1; i >= 0; i--) {
+        const osso = ossosNoMapa[i];
+        osso.x -= osso.velocidade * acelerar;
+
+        if (verificarColisaoOsso(caramelo, osso)) {
+            totalOssos++;
+            localStorage.setItem('ossosCaramelo', totalOssos);
+            ossosNoMapa.splice(i, 1);
+            continue;
+        }
+
+        if (osso.x + osso.largura < 0) {
+            ossosNoMapa.splice(i, 1);
+        }
+    }
+
     //Movendo cada carro e verificando colisão e pontuação ao passar
     for (let i = carros.length - 1; i >= 0; i--) {
         const carro = carros[i];
@@ -531,27 +734,27 @@ function atualizar() {
 }
 
 //Função que escreve um texto branco com contorno preto (igual a pontuação)
-function escreverTexto(texto, x, y, tamanho) {
+function escreverTexto(texto, x, y, tamanho, corInterna = '#ffffff') {
     ctx.font = `bold ${tamanho}px Arial`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round'; //Sem isso o contorno fica com pontas (o M ficava com "chifres")
     ctx.strokeStyle = '#000000';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = corInterna;
     ctx.strokeText(texto, x, y);
     ctx.fillText(texto, x, y);
 }
 
 //Função que desenha um botão amarelo parecido com o REINICIAR (afunda quando clica)
-function desenharBotao(botao) {
+function desenharBotao(botao, corFundo = '#ffc21a', corSombra = '#9a5300') {
     const afundou = botaoApertado === botao ? 4 : 0;
 
-    ctx.fillStyle = '#9a5300';
+    ctx.fillStyle = corSombra;
     ctx.beginPath();
     ctx.roundRect(botao.x, botao.y + 4, botao.largura, botao.altura, 10);
     ctx.fill();
 
-    ctx.fillStyle = '#ffc21a';
+    ctx.fillStyle = corFundo;
     ctx.strokeStyle = '#3a1d06';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -567,9 +770,10 @@ function desenharBotao(botao) {
 
 //Função que desenha a tela de início
 function desenharTelaInicio() {
-    ctx.drawImage(logoImg, 250, 6, 300, 124);
+    ctx.drawImage(logoImg, 250, 4, 300, 116);
     desenharBotao(botaoJogar);
     desenharBotao(botaoComoJogar);
+    desenharBotao(botaoLoja);
 }
 
 //Função que desenha a tela de como jogar mostrando os obstáculos do jogo
@@ -591,6 +795,72 @@ function desenharTelaComoJogar() {
     escreverTexto('depois dos 300', 559, 225, 13);
 
     desenharBotao(botaoVoltar);
+}
+
+//Função que desenha a tela da loja com o preview animado das skins
+function desenharTelaLoja() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    escreverTexto(`OSSOS: ${totalOssos}`, 400, 34, 24, '#ffc21a');
+
+    const skinSelecionada = skins[indiceSkinLoja];
+    escreverTexto(skinSelecionada.nome.toUpperCase(), 400, 64, 20);
+
+    //Moldura do preview da skin
+    const boxX = 335;
+    const boxY = 76;
+    const boxLargura = 130;
+    const boxAltura = 98;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = '#ffc21a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxLargura, boxAltura, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    //Desenha o preview animado mantendo a proporção original sem achatar
+    if (skinSelecionada.img && skinSelecionada.img.complete && skinSelecionada.img.naturalWidth > 0) {
+        const larguraQuadroPreview = skinSelecionada.larguraQuadro || (skinSelecionada.img.naturalWidth / sprite.totalQuadros);
+        const recortePreviewY = skinSelecionada.recorteY || 0;
+        const recortePreviewAltura = skinSelecionada.recorteAltura || skinSelecionada.img.naturalHeight;
+        const recortePreviewX = sprite.quadroAtual * larguraQuadroPreview;
+
+        const escala = Math.min((boxLargura - 18) / larguraQuadroPreview, (boxAltura - 16) / recortePreviewAltura);
+        const larguraFinal = Math.round(larguraQuadroPreview * escala);
+        const alturaFinal = Math.round(recortePreviewAltura * escala);
+        const posX = boxX + Math.round((boxLargura - larguraFinal) / 2);
+        const posY = boxY + Math.round((boxAltura - alturaFinal) / 2);
+
+        ctx.drawImage(
+            skinSelecionada.img,
+            recortePreviewX, recortePreviewY, larguraQuadroPreview, recortePreviewAltura,
+            posX, posY, larguraFinal, alturaFinal
+        );
+    }
+
+    desenharBotao(botaoSetaEsq);
+    desenharBotao(botaoSetaDir);
+
+    if (!skinSelecionada.comprada) {
+        botaoComprarEquipar.texto = `COMPRAR (${skinSelecionada.preco})`;
+        if (totalOssos < skinSelecionada.preco) {
+            desenharBotao(botaoComprarEquipar, '#ff6b6b', '#990000');
+        } else {
+            desenharBotao(botaoComprarEquipar);
+        }
+    } else if (skinAtual !== skinSelecionada.id) {
+        botaoComprarEquipar.texto = 'EQUIPAR';
+        desenharBotao(botaoComprarEquipar, '#4cd137', '#007f00');
+    } else {
+        escreverTexto('EQUIPADO', 400, 214, 22, '#4cd137');
+    }
+
+    desenharBotao(botaoVoltarLoja);
 }
 
 //Função que desenha o botão REINICIAR da tela de morte pulsando
@@ -632,7 +902,7 @@ function desenhar() {
 
     ctx.drawImage(
         carameloImg,
-        recorteX, 0, sprite.larguraQuadro, sprite.alturaQuadro,
+        recorteX, sprite.recorteY, sprite.larguraQuadro, sprite.recorteAltura,
         caramelo.x, caramelo.y, caramelo.largura, caramelo.altura
     );
 
@@ -644,6 +914,16 @@ function desenhar() {
     if (telaAtual === 'comoJogar') {
         desenharTelaComoJogar();
         return;
+    }
+
+    if (telaAtual === 'loja') {
+        desenharTelaLoja();
+        return;
+    }
+
+    for (let i = 0; i < ossosNoMapa.length; i++) {
+        const osso = ossosNoMapa[i];
+        ctx.drawImage(ossoImg, osso.x, osso.y, osso.largura, osso.altura);
     }
 
     const recorteCarroX = carroSprite.quadroAtual * carroSprite.larguraQuadro;
@@ -682,7 +962,7 @@ function desenhar() {
     desenharPontuacao();
 
     if (gameOver) {
-        ctx.drawImage(telaMorteImg, 0, 0, canvas.width, canvas.height); //[cite: 2]
+        ctx.drawImage(telaMorteImg, 0, 0, canvas.width, canvas.height);
         desenharBotaoReiniciar();
     }
 }
@@ -696,9 +976,26 @@ function gameLoop() {
 
 //Quantidade de imagens carregadas
 let imagensCarregadas = 0;
+let jogoIniciado = false;
 
-//Função que inicia o loop principal do jogo logo após carregar as 7 imagens
+//Atualiza as dimensões de recorte sempre que a skin do caramelo carregar
+carameloImg.onload = function () {
+    const ativa = skins.find((s) => s.id === skinAtual);
+    if (ativa && ativa.recorteAltura) {
+        aplicarRecorteSkinAtiva(ativa);
+    } else if (carameloImg.naturalWidth > 0) {
+        sprite.larguraQuadro = carameloImg.naturalWidth / sprite.totalQuadros;
+        sprite.alturaQuadro = carameloImg.naturalHeight;
+        sprite.recorteY = 0;
+        sprite.recorteAltura = carameloImg.naturalHeight;
+    }
+    verificarCarregamento();
+};
+
+//Função que inicia o loop principal do jogo logo após carregar as 8 imagens
 function verificarCarregamento() {
+    if (jogoIniciado) return;
+
     motoSprite.larguraQuadro = motoImg.naturalWidth / motoSprite.totalQuadros;
     motoSprite.alturaQuadro = motoImg.naturalHeight;
 
@@ -708,15 +1005,16 @@ function verificarCarregamento() {
     imagensCarregadas++;
 
     //SE a quantidade de imagens carregas for igual a quantidade de imagens, começa
-    if (imagensCarregadas === 7) {
+    if (imagensCarregadas === 8) {
+        jogoIniciado = true;
         gameLoop();
     }
 }
 
-carameloImg.onload = verificarCarregamento;
 fundoImg.onload = verificarCarregamento;
 carroImg.onload = verificarCarregamento;
 motoImg.onload = verificarCarregamento;
 chinelaImg.onload = verificarCarregamento;
 telaMorteImg.onload = verificarCarregamento;
 logoImg.onload = verificarCarregamento;
+ossoImg.onload = verificarCarregamento;
